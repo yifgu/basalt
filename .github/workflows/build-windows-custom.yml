@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release archive tag (must match CMakeLists version prefix, e.g. v0.6.2-qwen4opt.4)"
+        description: "Release archive tag (must match CMakeLists version prefix, e.g. v0.6.2-qwen4opt.5)"
         required: false
-        default: "v0.6.2-qwen4opt.4"
+        default: "v0.6.2-qwen4opt.5"
         type: string
       models:
         description: "BASALT_MODELS value (qwen4exp or all)"
@@ -22,7 +22,7 @@ permissions:
 
 env:
   CUDA_VERSION: "13.0.2"
-  TAG: ${{ inputs.tag || 'v0.6.2-qwen4opt.4' }}
+  TAG: ${{ inputs.tag || 'v0.6.2-qwen4opt.5' }}
   MODELS: ${{ inputs.models || 'qwen4exp' }}
 
 jobs:
