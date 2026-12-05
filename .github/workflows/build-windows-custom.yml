@@ -1,0 +1,90 @@
+name: build-windows-custom
+
+on:
+  push:
+    branches:
+      - win-qwen4-opt
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release archive tag (must match CMakeLists version prefix, e.g. v0.6.2-qwen4opt.4)"
+        required: false
+        default: "v0.6.2-qwen4opt.4"
+        type: string
+      models:
+        description: "BASALT_MODELS value (qwen4exp or all)"
+        required: false
+        default: "qwen4exp"
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  CUDA_VERSION: "13.0.2"
+  TAG: ${{ inputs.tag || 'v0.6.2-qwen4opt.4' }}
+  MODELS: ${{ inputs.models || 'qwen4exp' }}
+
+jobs:
+  build-windows-x64:
+    runs-on: windows-2022
+    timeout-minutes: 360
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/toolchain
+        with:
+          cuda-version: ${{ env.CUDA_VERSION }}
+          cache-key: windows-2022-qwen4opt
+
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.12"
+
+      - name: Configure
+        run: >
+          cmake -S . -B build -G Ninja
+          -DCMAKE_BUILD_TYPE=Release
+          -DBUILD_TESTING=OFF
+          -DBASALT_MODELS=${{ env.MODELS }}
+          -DCMAKE_CUDA_ARCHITECTURES=120
+          -DCMAKE_C_COMPILER_LAUNCHER=ccache
+          -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+          -DCMAKE_CUDA_COMPILER_LAUNCHER=ccache
+
+      - name: Build
+        run: cmake --build build -j "$(nproc)"
+
+      - name: Package release archive + CUDA runtime DLLs
+        run: |
+          python tools/package_release.py --tag "$TAG" --platform windows-x64 --out dist
+          mkdir -p dist/extras
+          for f in build/bin/basalt-plan.exe bin/basalt-plan.exe; do
+            [ -f "$f" ] && cp "$f" dist/extras/ && break
+          done || true
+          CUDA_BIN="/c/Program Files/NVIDIA GPU Computing Toolkit/CUDA/v13.0/bin"
+          if [ -d "$CUDA_BIN" ]; then
+            for pat in "cudart64_*.dll" "cublas64_*.dll" "cublasLt64_*.dll" "nvrtc64_*.dll" "nvrtc-builtins64_*.dll"; do
+              cp "$CUDA_BIN"/$pat dist/extras/ 2>/dev/null || true
+            done
+            if [ -d "$CUDA_BIN/x64" ]; then
+              for pat in "cudart64_*.dll" "cublas64_*.dll" "cublasLt64_*.dll" "nvrtc64_*.dll" "nvrtc-builtins64_*.dll"; do
+                cp "$CUDA_BIN/x64"/$pat dist/extras/ 2>/dev/null || true
+              done
+            fi
+          fi
+          ls -lh dist dist/extras
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: basalt-windows-x64-qwen4opt
+          path: |
+            dist/*.zip
+            dist/extras/*
+          if-no-files-found: error
+          retention-days: 14
