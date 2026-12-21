@@ -3,6 +3,7 @@ name: Build Glimmer for Windows
 on:
   push:
     branches: [win-glimmer-stq-962e8b4]
+  workflow_dispatch:
 
 permissions:
   contents: read
